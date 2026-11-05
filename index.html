@@ -2316,11 +2316,16 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
 
         // --- PENGAMBILAN DATA DARI SUPABASE SAAT HALAMAN DIBUKA ---
         window.onload = async () => {
-            let { data, error } = await supabaseClient.from('gudang_data').select('data_row');
-            if (!error && data && data.length > 0) {
-                excelData = data.map(item => item.data_row);
-                generateGlobalSummary();
-                processData();
+            try {
+                const rows = await gdFetchAllRows();   // pakai paging, tidak terpotong 1000 baris
+                if (rows.length > 0) {
+                    excelData = rows;
+                    generateGlobalSummary();
+                    processData();
+                }
+            } catch (e) {
+                console.error('Gagal memuat data gudang:', e);
+                alert('❌ Gagal memuat data dari Cloud: ' + (e.message || e));
             }
             loadLatestHondaData();
             updateHondaIntegratedChart();
