@@ -2950,8 +2950,10 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             }
 
             // 1. Ambil id dan data_row dari Supabase
-            let { data, error } = await supabaseClient.from('gudang_data').select('id, data_row');
-            if (error) {
+                     let data;
+            try {
+                data = (await gdFetchAllRowsWithId()).map(x => ({ id: x.id, data_row: x.row }));
+            } catch (error) {
                 alert("❌ Gagal mengambil data dari Cloud (Supabase): " + error.message);
                 return;
             }
