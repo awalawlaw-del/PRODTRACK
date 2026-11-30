@@ -397,6 +397,7 @@
         <button class="sb-item" data-nav="mp" onclick="switchTab('mp')"><span class="sb-ic">👤</span>TRACK-X-MP</button>
         <button class="sb-item" data-nav="honda" onclick="switchTab('honda')"><span class="sb-ic">📊</span>Generator Laporan Honda</button>
         <button class="sb-item" data-nav="tv" onclick="switchTab('tv')"><span class="sb-ic">📺</span>Dashboard TV</button>
+        <button class="sb-item" data-nav="akt" onclick="switchTab('akt')"><span class="sb-ic">🗓️</span>Report Aktivitas</button>
         <button class="sb-item" data-nav="pipeline" onclick="switchTab('pipeline')"><span class="sb-ic">🔀</span>Pipeline</button>
 
         <div class="sb-sep"></div>
@@ -1303,6 +1304,46 @@ create policy "rm_all" on receiver_masuk for all using (true) with check (true);
     </div>
 
     <!-- ========================================== -->
+    <!-- REPORT AKTIVITAS (semua kerjaan 1 orang per hari, lintas bagian) -->
+    <!-- ========================================== -->
+    <div id="section-akt" class="app-section p-4 md:p-8">
+        <div class="max-w-6xl mx-auto">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-5">
+                <h1 class="text-2xl font-extrabold text-slate-800 mb-1">🗓️ Report Aktivitas</h1>
+                <p class="text-slate-500 text-sm mb-4">Semua yang dikerjakan satu orang pada <b>tanggal yang sama</b>, lintas bagian. Crew Picker yang hari itu ikut Packing (atau sebaliknya) tetap tercatat di tanggal itu, jadi kelihatan kerja <b>real</b> sehari-harinya.</p>
+                <div class="grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
+                    <div><label class="block text-xs font-bold text-slate-600 mb-1">Dari</label><input type="date" id="aktFrom" onchange="aktRender()" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm"></div>
+                    <div><label class="block text-xs font-bold text-slate-600 mb-1">Sampai</label><input type="date" id="aktTo" onchange="aktRender()" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm"></div>
+                    <div class="col-span-2 md:col-span-2"><label class="block text-xs font-bold text-slate-600 mb-1">Crew</label><select id="aktNama" onchange="aktRender()" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm"></select></div>
+                    <button onclick="aktPreset(7)" class="bg-slate-100 text-slate-700 text-xs font-bold py-2.5 rounded-lg hover:bg-slate-200">7 Hari</button>
+                    <button onclick="aktPreset(0)" class="bg-slate-100 text-slate-700 text-xs font-bold py-2.5 rounded-lg hover:bg-slate-200">Bulan Ini</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 mt-3">
+                    <label class="text-xs font-semibold text-slate-600 flex items-center gap-1.5"><input type="checkbox" id="aktOnlyMulti" onchange="aktRender()"> Tampilkan hanya yang lintas bagian</label>
+                    <button onclick="aktExport()" class="ml-auto bg-emerald-50 text-emerald-700 text-xs font-bold py-2 px-3 rounded-lg border border-emerald-200 hover:bg-emerald-100">📥 Export Excel</button>
+                </div>
+            </div>
+
+            <div id="aktCards" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5"></div>
+
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <h2 class="text-sm font-extrabold text-slate-700 mb-3">Rincian per Tanggal per Orang</h2>
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="min-w-full divide-y divide-slate-100 kp-resp">
+                        <thead class="bg-slate-50"><tr>
+                            <th class="kp-th">Tanggal</th><th class="kp-th">Nama</th><th class="kp-th">Bagian Roster</th>
+                            <th class="kp-th text-center" style="color:#2563eb">Picker</th><th class="kp-th text-center" style="color:#7c3aed">Packer</th>
+                            <th class="kp-th text-center" style="color:#d97706">Receiver (item / pallet)</th><th class="kp-th text-center">Total Item</th><th class="kp-th">Aktivitas Hari Itu</th>
+                        </tr></thead>
+                        <tbody id="aktBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-3">Sumber sama dengan Monitoring Produktivitas (data Excel + hasil kartu Penyiapan/Pengecekan + pallet Receiver, mengikuti centang &ldquo;ikut hitung kartu&rdquo;). Bagian dihitung dari <b>aktivitas yang dikerjakan</b>, bukan dari roster. Label &ldquo;Lintas bagian&rdquo; muncul bila aktivitas hari itu berbeda dari bagian roster atau lebih dari satu bagian.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
     <!-- LAPORAN PALLET RECEIVER (admin) -->
     <!-- ========================================== -->
     <div id="section-rcv-rep" class="app-section p-4 md:p-8">
@@ -1609,7 +1650,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         Chart.defaults.borderColor = '#e8ebf7';
 
         function switchTab(target) {
-            const map = { gudang: 'section-gudang', honda: 'section-honda', mp: 'section-mp', kartu: 'section-kartu', users: 'section-users', ket: 'section-ket', rcv: 'section-rcv', 'rcv-rep': 'section-rcv-rep', tv: 'section-tv', pipeline: 'section-pipeline' };
+            const map = { gudang: 'section-gudang', honda: 'section-honda', mp: 'section-mp', kartu: 'section-kartu', users: 'section-users', ket: 'section-ket', rcv: 'section-rcv', 'rcv-rep': 'section-rcv-rep', akt: 'section-akt', tv: 'section-tv', pipeline: 'section-pipeline' };
             const accessKey = target === 'kartu' ? 'kp-' + (window.kpCurrent || 'db') : target;
             if (window.canAccess && !window.canAccess(accessKey)) return;
             document.querySelectorAll('.app-section').forEach(el => el.classList.remove('active-app'));
@@ -1617,6 +1658,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             document.querySelectorAll('.sb-item').forEach(el => el.classList.remove('active'));
             if (target === 'honda') updateHondaIntegratedChart();
             if (target === 'tv') tvOpen();
+            if (target === 'akt') aktOpen();
             if (target === 'pipeline') plLoad();
             if (target === 'gudang') refreshProduktivitas();
             if (target === 'mp') mpOpen();
@@ -4516,10 +4558,10 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         const BAGIAN = ['PENYIAPAN', 'PENGECEKAN'];
         const BAGIAN_HOME = { PENYIAPAN: 'kp-siap', PENGECEKAN: 'kp-cek' };
         const MENUS = {
-            ADMIN: ['gudang', 'tv', 'pipeline', 'mp', 'ket', 'rcv', 'rcv-rep', 'honda', 'kp-db', 'kp-master', 'kp-os', 'kp-oop', 'kp-siap', 'kp-cek', 'kp-oos', 'users'],
+            ADMIN: ['gudang', 'tv', 'akt', 'pipeline', 'mp', 'ket', 'rcv', 'rcv-rep', 'honda', 'kp-db', 'kp-master', 'kp-os', 'kp-oop', 'kp-siap', 'kp-cek', 'kp-oos', 'users'],
             // PART = Spare Part (hanya lihat TRACK-X [tampilan awal + ubah tanggal], Dashboard TV & Pipeline; tidak bisa mengubah data)
             PART: ['gudang', 'tv', 'pipeline'],
-            CREW: ['gudang', 'mp', 'ket', 'rcv', 'rcv-rep', 'kp-db', 'kp-oop', 'kp-siap', 'kp-cek', 'kp-oos']   // MASTER CARD X & OS CARD-X khusus admin
+            CREW: ['gudang', 'akt', 'mp', 'ket', 'rcv', 'rcv-rep', 'kp-db', 'kp-oop', 'kp-siap', 'kp-cek', 'kp-oos']   // MASTER CARD X & OS CARD-X khusus admin
         };
         let users = [], mode = 'cloud', me = null, usingDefault = false, loginTab = 'crew';
         const $ = id => document.getElementById(id);
@@ -5009,6 +5051,95 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
     }
     function init() { CFG.forEach(bind); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+
+<script>
+// ===== REPORT AKTIVITAS: gabungan semua aktivitas 1 orang per tanggal (lintas Picker/Packer/Receiver) =====
+(function () {
+    const g = id => document.getElementById(id);
+    const DL = { PICKER: 'Picker', PACKER: 'Packer', RECEIVER: 'Receiver' };
+    const COL = { PICKER: '#2563eb', PACKER: '#7c3aed', RECEIVER: '#d97706' };
+    let _last = [];
+    const nameOf = c => String((typeof USER_NAME_MAP !== 'undefined' && USER_NAME_MAP[c]) || c).toUpperCase();
+    const rosterOf = c => { const m = (typeof MASTER_USERS !== 'undefined' ? MASTER_USERS : []).find(x => x.nama === c); return m ? m.bagian : '-'; };
+    const dmy = t => t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4);
+
+    function buildDays() {
+        const out = {};   // key: tgl|kode
+        allRows().forEach(row => {
+            const tgl = normalizeDate(row[getColumnKey(row, ['tanggal', 'tgl', 'date'])]);
+            const kode = String(row[getColumnKey(row, ['nama', 'user'])] || '').trim().toUpperCase();
+            const b = getBagianExcel(row[getColumnKey(row, ['bagian', 'divisi', 'dept'])]);
+            const qty = parseInt(row[getColumnKey(row, ['jumlah', 'qty', 'item'])] || 0) || 0;
+            const plt = parseInt(row[getColumnKey(row, ['pallet', 'plt'])] || 0) || 0;
+            const ket = String(row[getColumnKey(row, ['keterangan', 'ket', 'note'])] || '').trim();
+            if (!tgl || !kode || b === 'LAINNYA' || (qty <= 0 && plt <= 0)) return;
+            const k = tgl + '|' + kode;
+            const o = out[k] || (out[k] = { tgl, kode, q: { PICKER: 0, PACKER: 0, RECEIVER: 0 }, p: 0, ket: new Set() });
+            o.q[b] += qty; if (b === 'RECEIVER') o.p += plt;
+            if (ket) o.ket.add(ket);
+        });
+        return Object.values(out);
+    }
+    function filtered() {
+        const f = g('aktFrom').value, t = g('aktTo').value, who = g('aktNama').value;
+        const crewOnly = !!(window.APP_USER && window.APP_USER.role !== 'ADMIN');
+        const me = crewOnly ? String(window.APP_USER.nama || '').toUpperCase() : '';
+        return buildDays().filter(d => (!f || d.tgl >= f) && (!t || d.tgl <= t)
+            && (!who || who === '__ALL__' || d.kode === who)
+            && (!crewOnly || nameOf(d.kode) === me || d.kode === me))
+            .map(d => {
+                const divs = Object.keys(d.q).filter(k => d.q[k] > 0 || (k === 'RECEIVER' && d.p > 0));
+                const ro = rosterOf(d.kode);
+                d.divs = divs; d.roster = ro; d.total = d.q.PICKER + d.q.PACKER + d.q.RECEIVER;
+                d.multi = divs.length > 1 || divs.some(x => ro !== '-' && x !== ro);
+                return d;
+            })
+            .filter(d => !g('aktOnlyMulti').checked || d.multi)
+            .sort((a, b) => b.tgl.localeCompare(a.tgl) || nameOf(a.kode).localeCompare(nameOf(b.kode)));
+    }
+    window.aktOpen = function () {
+        const sel = g('aktNama'), crewOnly = !!(window.APP_USER && window.APP_USER.role !== 'ADMIN');
+        if (!sel.dataset.ready || sel.dataset.crew !== String(crewOnly)) {
+            const me = crewOnly ? String(window.APP_USER.nama || '').toUpperCase() : '';
+            const list = MASTER_USERS.slice().sort((a, b) => (SORT_ORDER[a.bagian] - SORT_ORDER[b.bagian]) || nameOf(a.nama).localeCompare(nameOf(b.nama)))
+                .filter(m => !crewOnly || nameOf(m.nama) === me || m.nama === me);
+            sel.innerHTML = (crewOnly ? '' : '<option value="__ALL__">👥 SEMUA CREW</option>') + list.map(m => `<option value="${m.nama}">${nameOf(m.nama)} (${m.bagian})</option>`).join('');
+            sel.dataset.ready = '1'; sel.dataset.crew = String(crewOnly);
+        }
+        if (!g('aktFrom').value && !g('aktTo').value) aktPreset(7); else aktRender();
+    };
+    window.aktPreset = function (n) {
+        const now = witaYmd(new Date()), [y, m] = now.split('-');
+        if (n === 0) { g('aktFrom').value = y + '-' + m + '-01'; g('aktTo').value = now; }
+        else { const d = new Date(now + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - (n - 1)); g('aktFrom').value = d.toISOString().slice(0, 10); g('aktTo').value = now; }
+        aktRender();
+    };
+    window.aktRender = function () {
+        const rows = _last = filtered();
+        const orang = new Set(rows.map(r => r.kode)).size, multi = rows.filter(r => r.multi).length;
+        const tot = rows.reduce((a, r) => a + r.total, 0), plt = rows.reduce((a, r) => a + r.p, 0);
+        const card = (l, v, c) => `<div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">${l}</div><div class="text-3xl font-black ${c || 'text-slate-800'}">${v}</div></div>`;
+        g('aktCards').innerHTML = card('Hari Kerja (orang-hari)', rows.length) + card('Crew Aktif', orang) + card('Hari Lintas Bagian', multi, 'text-violet-700') + card('Total Item', tot.toLocaleString() + (plt ? ' <span class="text-sm font-bold text-amber-600">+' + plt + ' plt</span>' : ''), 'text-blue-700');
+        g('aktBody').innerHTML = rows.map(r => {
+            const cell = (d, v) => v > 0 ? `<b style="color:${COL[d]}">${v.toLocaleString()}</b>` : '<span class="text-slate-300">-</span>';
+            const chips = r.divs.map(d => `<span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full mr-1" style="background:${COL[d]}1a;color:${COL[d]}">${DL[d]}</span>`).join('');
+            const lintas = r.multi ? '<span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 mr-1">Lintas bagian</span>' : '';
+            const ket = r.ket.size ? `<div class="text-[11px] text-slate-500 mt-1">${escNote([...r.ket].join('; '))}</div>` : '';
+            return `<tr><td class="kp-td whitespace-nowrap font-semibold">${dmy(r.tgl)}</td><td class="kp-td font-semibold">${esc2(nameOf(r.kode))}</td><td class="kp-td text-slate-500">${r.roster}</td>
+                <td class="kp-td text-center">${cell('PICKER', r.q.PICKER)}</td><td class="kp-td text-center">${cell('PACKER', r.q.PACKER)}</td>
+                <td class="kp-td text-center">${r.q.RECEIVER > 0 || r.p > 0 ? `<b style="color:${COL.RECEIVER}">${r.q.RECEIVER}</b> <span class="text-slate-400">/ ${r.p} plt</span>` : '<span class="text-slate-300">-</span>'}</td>
+                <td class="kp-td text-center font-extrabold">${r.total.toLocaleString()}</td><td class="kp-td">${lintas}${chips}${ket}</td></tr>`;
+        }).join('') || '<tr><td colspan="8" class="p-6 text-center text-slate-400 text-sm">Belum ada aktivitas pada periode ini.</td></tr>';
+    };
+    const esc2 = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    window.aktExport = function () {
+        if (!_last.length) return alert('Tidak ada data untuk diexport.');
+        const data = _last.map(r => ({ Tanggal: r.tgl, Nama: nameOf(r.kode), 'Bagian Roster': r.roster, Picker: r.q.PICKER, Packer: r.q.PACKER, 'Receiver Item': r.q.RECEIVER, 'Receiver Pallet': r.p, 'Total Item': r.total, 'Aktivitas': r.divs.map(d => DL[d]).join(' + '), 'Lintas Bagian': r.multi ? 'YA' : '', Keterangan: [...r.ket].join('; ') }));
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Report Aktivitas');
+        XLSX.writeFile(wb, 'Report-Aktivitas-' + (g('aktFrom').value || 'awal') + '_' + (g('aktTo').value || 'akhir') + '.xlsx');
+    };
 })();
 </script>
 </body>
