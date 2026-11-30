@@ -1328,7 +1328,7 @@ create policy "rm_all" on receiver_masuk for all using (true) with check (true);
 
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-5">
                 <h2 class="text-sm font-extrabold text-slate-700 mb-1">Rekap Periode vs Target <span id="aktPeriode" class="text-slate-400 font-semibold"></span></h2>
-                <p class="text-[11px] text-slate-400 mb-3">Total semua aktivitas tiap orang pada rentang tanggal yang dipilih, dibandingkan dengan target tiap bagian. Klik nama untuk melihat rincian harian orang itu.</p>
+                <p class="text-[11px] text-slate-400 mb-3">Total semua aktivitas tiap orang pada rentang tanggal yang dipilih, dibandingkan dengan target tiap bagian. Klik nama untuk membuka rincian harian beserta keterangannya (Catatan Harian dan keterangan data).</p>
                 <div class="overflow-x-auto border border-slate-200 rounded-xl">
                     <table class="min-w-full divide-y divide-slate-100">
                         <thead class="bg-slate-50"><tr>
@@ -5095,10 +5095,11 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             const ket = String(row[getColumnKey(row, ['keterangan', 'ket', 'note'])] || '').trim();
             if (!tgl || !kode || b === 'LAINNYA' || (qty <= 0 && plt <= 0)) return;
             const k = tgl + '|' + kode;
-            const o = out[k] || (out[k] = { tgl, kode, q: { PICKER: 0, PACKER: 0, RECEIVER: 0 }, p: 0, ket: new Set() });
+            const o = out[k] || (out[k] = { tgl, kode, q: { PICKER: 0, PACKER: 0, RECEIVER: 0 }, p: 0, ket: new Set(), notes: [] });
             o.q[b] += qty; if (b === 'RECEIVER') o.p += plt;
             if (ket) o.ket.add(ket);
         });
+        noteRows().forEach(n => { const o = out[n.tgl + '|' + n.nama]; if (o && n.text) o.notes.push(String(n.text).trim()); });
         return Object.values(out);
     }
     function filtered(applyMulti) {
@@ -5150,14 +5151,14 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         };
         const tgtTxt = o => o.prim === 'RECEIVER' ? MINIMAL.RECEIVER.item + ' <span class="text-[10px]">+ ' + MINIMAL.RECEIVER.pallet + ' plt</span>' : (MINIMAL[o.prim] ? MINIMAL[o.prim].item : '-');
         let html = rekap.map(o => `<tr>
-            <td class="kp-td font-semibold"><a href="javascript:void(0)" onclick="aktPick('${o.kode}')" class="text-blue-700 border-b border-dotted border-blue-400">${esc2(nameOf(o.kode))}</a></td>
+            <td class="kp-td font-semibold"><a href="javascript:void(0)" onclick="aktToggle('${o.kode}')" class="text-blue-700 border-b border-dotted border-blue-400">${esc2(nameOf(o.kode))} ${_open.has(o.kode) ? '▴' : '▾'}</a></td>
             <td class="kp-td"><span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full" style="${BADGE[o.roster] || BADGE['-']}">${DL[o.roster] || '-'}</span></td>
             <td class="kp-td text-center">${divCell(o, 'PICKER')}</td><td class="kp-td text-center">${divCell(o, 'PACKER')}</td><td class="kp-td text-center">${divCell(o, 'RECEIVER')}</td>
             <td class="kp-td text-center font-extrabold">${o.total.toLocaleString()}</td><td class="kp-td text-center">${o.days}</td>
             <td class="kp-td text-center">${Math.round(o.avg).toLocaleString()}</td><td class="kp-td text-center text-slate-500">${tgtTxt(o)}</td>
             <td class="kp-td text-center font-extrabold ${o.ok ? 'text-emerald-600' : 'text-rose-600'}">${o.pct.toFixed(0)}%</td>
             <td class="kp-td text-center">${o.hit} / ${o.days}</td>
-            <td class="kp-td font-bold ${o.ok ? 'text-emerald-600' : 'text-rose-600'}">${o.ok ? '✔ Capai' : '✖ Belum'}</td></tr>`).join('');
+            <td class="kp-td font-bold ${o.ok ? 'text-emerald-600' : 'text-rose-600'}">${o.ok ? '✔ Capai' : '✖ Belum'}</td></tr>${_open.has(o.kode) ? detailRow(o) : ''}`).join('');
         if (rekap.length) {
             const T = { q: { PICKER: 0, PACKER: 0, RECEIVER: 0 }, p: 0, days: 0, hit: 0 };
             rekap.forEach(o => { Object.keys(T.q).forEach(k => T.q[k] += o.q[k]); T.p += o.p; T.days += o.days; T.hit += o.hit; });
@@ -5171,6 +5172,33 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         g('aktRekapBody').innerHTML = html || '<tr><td colspan="12" class="p-6 text-center text-slate-400 text-sm">Belum ada aktivitas pada periode ini.</td></tr>';
     }
     window.aktPick = function (kode) { const sel = g('aktNama'); if ([...sel.options].some(o => o.value === kode)) { sel.value = kode; aktRender(); g('aktBody').scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+
+    const _open = new Set();
+    function detailRow(o) {
+        const f = g('aktFrom').value, t = g('aktTo').value;
+        const days = filtered(false).filter(d => d.kode === o.kode);
+        const have = new Set(days.map(d => d.tgl)), nOnly = {};
+        noteRows().filter(n => n.nama === o.kode && n.text && (!f || n.tgl >= f) && (!t || n.tgl <= t) && !have.has(n.tgl))
+            .forEach(n => { (nOnly[n.tgl] = nOnly[n.tgl] || []).push(String(n.text).trim()); });
+        const list = days.map(d => ({ tgl: d.tgl, d })).concat(Object.keys(nOnly).map(k => ({ tgl: k, notes: nOnly[k] }))).sort((a, b) => b.tgl.localeCompare(a.tgl));
+        const nNotes = list.reduce((a, x) => a + (x.d ? x.d.notes.length : x.notes.length), 0);
+        const cell = (k, v) => v > 0 ? `<b style="color:${COL[k]}">${v.toLocaleString()}</b>` : '<span class="text-slate-300">-</span>';
+        const noteChip = n => `<span class="inline-block bg-amber-50 text-amber-800 border border-amber-200 rounded px-2 py-0.5 text-[11px] mr-1 mb-1">📝 ${esc2(n)}</span>`;
+        const body = list.map(x => {
+            if (!x.d) return `<tr><td class="px-2 py-1.5 whitespace-nowrap font-semibold">${dmy(x.tgl)}</td><td class="px-2 py-1.5 text-center text-slate-300">-</td><td class="px-2 py-1.5 text-center text-slate-300">-</td><td class="px-2 py-1.5 text-center text-slate-300">-</td><td class="px-2 py-1.5 text-center text-slate-300">-</td><td class="px-2 py-1.5 text-center text-slate-300">-</td><td class="px-2 py-1.5">${x.notes.map(noteChip).join('')} <span class="text-[11px] text-slate-400">(tidak ada item)</span></td></tr>`;
+            const d = x.d, ket = [...d.ket];
+            return `<tr><td class="px-2 py-1.5 whitespace-nowrap font-semibold">${dmy(d.tgl)}</td>
+                <td class="px-2 py-1.5 text-center">${cell('PICKER', d.q.PICKER)}</td><td class="px-2 py-1.5 text-center">${cell('PACKER', d.q.PACKER)}</td>
+                <td class="px-2 py-1.5 text-center">${d.q.RECEIVER > 0 || d.p > 0 ? `<b style="color:${COL.RECEIVER}">${d.q.RECEIVER}</b> <span class="text-slate-400">/ ${d.p} plt</span>` : '<span class="text-slate-300">-</span>'}</td>
+                <td class="px-2 py-1.5 text-center font-extrabold">${d.total.toLocaleString()}</td>
+                <td class="px-2 py-1.5 text-center font-bold ${d.pct >= d.thr ? 'text-emerald-600' : 'text-rose-600'}">${d.pct.toFixed(0)}%</td>
+                <td class="px-2 py-1.5">${d.notes.map(noteChip).join('')}${ket.length ? `<span class="text-[11px] text-slate-500">${ket.map(escNote).join('; ')}</span>` : ''}${!d.notes.length && !ket.length ? '<span class="text-slate-300">-</span>' : ''}</td></tr>`;
+        }).join('');
+        return `<tr><td colspan="12" class="p-3 bg-slate-50"><div class="flex items-center justify-between mb-2"><div class="text-xs font-bold text-slate-600">Rincian ${esc2(nameOf(o.kode))} &middot; ${days.length} hari kerja &middot; ${nNotes} catatan</div><button onclick="aktToggle('${o.kode}')" class="text-[11px] font-bold text-slate-500 hover:underline">Tutup ✕</button></div>
+            <div class="overflow-x-auto"><table class="min-w-full text-xs"><thead><tr class="text-left text-slate-400 uppercase"><th class="px-2 py-1">Tanggal</th><th class="px-2 py-1 text-center">Picker</th><th class="px-2 py-1 text-center">Packer</th><th class="px-2 py-1 text-center">Receiver</th><th class="px-2 py-1 text-center">Total</th><th class="px-2 py-1 text-center">% Capaian</th><th class="px-2 py-1">Keterangan</th></tr></thead>
+            <tbody class="divide-y divide-slate-200">${body || '<tr><td colspan="7" class="px-2 py-3 text-center text-slate-400">Belum ada aktivitas.</td></tr>'}</tbody></table></div></td></tr>`;
+    }
+    window.aktToggle = function (k) { if (_open.has(k)) _open.delete(k); else _open.add(k); renderRekap(_rekap); };
     window.aktOpen = function () {
         const sel = g('aktNama'), crewOnly = !!(window.APP_USER && window.APP_USER.role !== 'ADMIN');
         if (!sel.dataset.ready || sel.dataset.crew !== String(crewOnly)) {
@@ -5199,7 +5227,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             const cell = (d, v) => v > 0 ? `<b style="color:${COL[d]}">${v.toLocaleString()}</b>` : '<span class="text-slate-300">-</span>';
             const chips = r.divs.map(d => `<span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full mr-1" style="background:${COL[d]}1a;color:${COL[d]}">${DL[d]}</span>`).join('');
             const lintas = r.multi ? '<span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 mr-1">Lintas bagian</span>' : '';
-            const ket = r.ket.size ? `<div class="text-[11px] text-slate-500 mt-1">${escNote([...r.ket].join('; '))}</div>` : '';
+            const ket = (r.notes.length || r.ket.size) ? `<div class="text-[11px] text-slate-500 mt-1">${r.notes.map(n => '📝 ' + esc2(n)).join('; ')}${r.notes.length && r.ket.size ? '; ' : ''}${escNote([...r.ket].join('; '))}</div>` : '';
             return `<tr><td class="kp-td whitespace-nowrap font-semibold">${dmy(r.tgl)}</td><td class="kp-td font-semibold">${esc2(nameOf(r.kode))}</td><td class="kp-td text-slate-500">${r.roster}</td>
                 <td class="kp-td text-center">${cell('PICKER', r.q.PICKER)}</td><td class="kp-td text-center">${cell('PACKER', r.q.PACKER)}</td>
                 <td class="kp-td text-center">${r.q.RECEIVER > 0 || r.p > 0 ? `<b style="color:${COL.RECEIVER}">${r.q.RECEIVER}</b> <span class="text-slate-400">/ ${r.p} plt</span>` : '<span class="text-slate-300">-</span>'}</td>
@@ -5209,7 +5237,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
     const esc2 = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     window.aktExport = function () {
         if (!_last.length && !_rekap.length) return alert('Tidak ada data untuk diexport.');
-        const data = _last.map(r => ({ Tanggal: r.tgl, Nama: nameOf(r.kode), 'Bagian Roster': r.roster, Picker: r.q.PICKER, Packer: r.q.PACKER, 'Receiver Item': r.q.RECEIVER, 'Receiver Pallet': r.p, 'Total Item': r.total, 'Aktivitas': r.divs.map(d => DL[d]).join(' + '), 'Lintas Bagian': r.multi ? 'YA' : '', Keterangan: [...r.ket].join('; ') }));
+        const data = _last.map(r => ({ Tanggal: r.tgl, Nama: nameOf(r.kode), 'Bagian Roster': r.roster, Picker: r.q.PICKER, Packer: r.q.PACKER, 'Receiver Item': r.q.RECEIVER, 'Receiver Pallet': r.p, 'Total Item': r.total, 'Aktivitas': r.divs.map(d => DL[d]).join(' + '), 'Lintas Bagian': r.multi ? 'YA' : '', Keterangan: r.notes.concat([...r.ket]).join('; ') }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(_rekap.map(o => ({ Nama: nameOf(o.kode), Divisi: DL[o.roster] || '-', 'Picker Item': o.q.PICKER, 'Picker Hari': o.dd.PICKER, 'Packer Item': o.q.PACKER, 'Packer Hari': o.dd.PACKER, 'Receiver Item': o.q.RECEIVER, 'Receiver Pallet': o.p, 'Receiver Hari': o.dd.RECEIVER, 'Total Item': o.total, 'Hari Kerja': o.days, 'Rata-rata/Hari': Math.round(o.avg), 'Target': o.prim === 'RECEIVER' ? MINIMAL.RECEIVER.item + ' + ' + MINIMAL.RECEIVER.pallet + ' plt' : (MINIMAL[o.prim] ? MINIMAL[o.prim].item : ''), '% Capaian': Math.round(o.pct), 'Hari Capai': o.hit + ' / ' + o.days, Status: o.ok ? 'Capai' : 'Belum' }))), 'Rekap Periode');
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Rincian Harian');
