@@ -1326,6 +1326,25 @@ create policy "rm_all" on receiver_masuk for all using (true) with check (true);
 
             <div id="aktCards" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5"></div>
 
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-5">
+                <h2 class="text-sm font-extrabold text-slate-700 mb-1">Rekap Periode vs Target <span id="aktPeriode" class="text-slate-400 font-semibold"></span></h2>
+                <p class="text-[11px] text-slate-400 mb-3">Total semua aktivitas tiap orang pada rentang tanggal yang dipilih, dibandingkan dengan target tiap bagian. Klik nama untuk melihat rincian harian orang itu.</p>
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="min-w-full divide-y divide-slate-100">
+                        <thead class="bg-slate-50"><tr>
+                            <th class="kp-th">Nama</th><th class="kp-th">Divisi</th>
+                            <th class="kp-th text-center" style="color:#2563eb">Picker<div class="text-[10px] font-semibold text-slate-400 normal-case">target <span id="aktTgtPk"></span>/hari</div></th>
+                            <th class="kp-th text-center" style="color:#7c3aed">Packer<div class="text-[10px] font-semibold text-slate-400 normal-case">target <span id="aktTgtPc"></span>/hari</div></th>
+                            <th class="kp-th text-center" style="color:#d97706">Receiver<div class="text-[10px] font-semibold text-slate-400 normal-case">target <span id="aktTgtRc"></span>/hari</div></th>
+                            <th class="kp-th text-center">Total Item</th><th class="kp-th text-center">Hari Kerja</th><th class="kp-th text-center">Rata-rata / Hari</th>
+                            <th class="kp-th text-center">Target</th><th class="kp-th text-center">% Capaian</th><th class="kp-th text-center">Hari Capai</th><th class="kp-th">Status</th>
+                        </tr></thead>
+                        <tbody id="aktRekapBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-3">% Capaian gabungan = rata-rata capaian harian, dan tiap hari dihitung dari penjumlahan (item &divide; target) setiap bagian yang dikerjakan. Contoh: 100 item Picker (target 200) + 125 item Packer (target 250) = 50% + 50% = 100%. Persentase kecil di bawah angka tiap bagian = capaian di bagian itu saja. Lulus &ge; 100% (Receiver murni &ge; 90%).</p>
+            </div>
+
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
                 <h2 class="text-sm font-extrabold text-slate-700 mb-3">Rincian per Tanggal per Orang</h2>
                 <div class="overflow-x-auto border border-slate-200 rounded-xl">
@@ -1333,7 +1352,7 @@ create policy "rm_all" on receiver_masuk for all using (true) with check (true);
                         <thead class="bg-slate-50"><tr>
                             <th class="kp-th">Tanggal</th><th class="kp-th">Nama</th><th class="kp-th">Bagian Roster</th>
                             <th class="kp-th text-center" style="color:#2563eb">Picker</th><th class="kp-th text-center" style="color:#7c3aed">Packer</th>
-                            <th class="kp-th text-center" style="color:#d97706">Receiver (item / pallet)</th><th class="kp-th text-center">Total Item</th><th class="kp-th">Aktivitas Hari Itu</th>
+                            <th class="kp-th text-center" style="color:#d97706">Receiver (item / pallet)</th><th class="kp-th text-center">Total Item</th><th class="kp-th text-center">% Capaian Hari</th><th class="kp-th">Aktivitas Hari Itu</th>
                         </tr></thead>
                         <tbody id="aktBody" class="divide-y divide-slate-100 bg-white"></tbody>
                     </table>
@@ -5060,7 +5079,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
     const g = id => document.getElementById(id);
     const DL = { PICKER: 'Picker', PACKER: 'Packer', RECEIVER: 'Receiver' };
     const COL = { PICKER: '#2563eb', PACKER: '#7c3aed', RECEIVER: '#d97706' };
-    let _last = [];
+    let _last = [], _rekap = [];
     const nameOf = c => String((typeof USER_NAME_MAP !== 'undefined' && USER_NAME_MAP[c]) || c).toUpperCase();
     const rosterOf = c => { const m = (typeof MASTER_USERS !== 'undefined' ? MASTER_USERS : []).find(x => x.nama === c); return m ? m.bagian : '-'; };
     const dmy = t => t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4);
@@ -5082,7 +5101,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         });
         return Object.values(out);
     }
-    function filtered() {
+    function filtered(applyMulti) {
         const f = g('aktFrom').value, t = g('aktTo').value, who = g('aktNama').value;
         const crewOnly = !!(window.APP_USER && window.APP_USER.role !== 'ADMIN');
         const me = crewOnly ? String(window.APP_USER.nama || '').toUpperCase() : '';
@@ -5094,11 +5113,64 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
                 const ro = rosterOf(d.kode);
                 d.divs = divs; d.roster = ro; d.total = d.q.PICKER + d.q.PACKER + d.q.RECEIVER;
                 d.multi = divs.length > 1 || divs.some(x => ro !== '-' && x !== ro);
+                d.pct = divs.reduce((a, k) => a + capaianCalc(k, d.q[k], k === 'RECEIVER' ? d.p : 0, 1).total, 0);
+                d.thr = divs.every(k => k === 'RECEIVER') ? 90 : 100;
                 return d;
             })
-            .filter(d => !g('aktOnlyMulti').checked || d.multi)
+            .filter(d => !applyMulti || !g('aktOnlyMulti').checked || d.multi)
             .sort((a, b) => b.tgl.localeCompare(a.tgl) || nameOf(a.kode).localeCompare(nameOf(b.kode)));
     }
+
+    function buildRekap(rows) {
+        const m = {};
+        rows.forEach(d => {
+            const o = m[d.kode] || (m[d.kode] = { kode: d.kode, roster: d.roster, days: 0, q: { PICKER: 0, PACKER: 0, RECEIVER: 0 }, p: 0, dd: { PICKER: 0, PACKER: 0, RECEIVER: 0 }, sum: 0, hit: 0 });
+            o.days++; o.sum += d.pct; if (d.pct >= d.thr - 1e-9) o.hit++; o.p += d.p;
+            d.divs.forEach(k => { o.dd[k]++; });
+            Object.keys(o.q).forEach(k => { o.q[k] += d.q[k]; });
+        });
+        return Object.values(m).map(o => {
+            o.total = o.q.PICKER + o.q.PACKER + o.q.RECEIVER;
+            o.avg = o.total / o.days; o.pct = o.sum / o.days;
+            o.thr = (o.q.PICKER + o.q.PACKER) === 0 ? 90 : 100;
+            o.prim = o.roster !== '-' ? o.roster : Object.keys(o.q).sort((a, b) => o.q[b] - o.q[a])[0];
+            o.ok = o.pct >= o.thr - 1e-9;
+            return o;
+        }).sort((a, b) => ((SORT_ORDER[a.roster] || 9) - (SORT_ORDER[b.roster] || 9)) || b.pct - a.pct);
+    }
+    const BADGE = { PICKER: 'background:#dbeafe;color:#1d4ed8', PACKER: 'background:#ede9fe;color:#6d28d9', RECEIVER: 'background:#fef3c7;color:#b45309', '-': 'background:#f1f5f9;color:#64748b' };
+    function renderRekap(rekap) {
+        g('aktTgtPk').textContent = MINIMAL.PICKER.item; g('aktTgtPc').textContent = MINIMAL.PACKER.item; g('aktTgtRc').textContent = MINIMAL.RECEIVER.item + ' + ' + MINIMAL.RECEIVER.pallet + ' plt';
+        g('aktPeriode').textContent = '· ' + (g('aktFrom').value ? dmy(g('aktFrom').value) : 'awal') + ' s/d ' + (g('aktTo').value ? dmy(g('aktTo').value) : 'akhir');
+        const divCell = (o, k) => {
+            if (!o.dd[k]) return '<span class="text-slate-300">-</span>';
+            const c = capaianCalc(k, o.q[k], k === 'RECEIVER' ? o.p : 0, o.dd[k]), thr = k === 'RECEIVER' ? 90 : 100;
+            const val = k === 'RECEIVER' ? `<b style="color:${COL[k]}">${o.q[k].toLocaleString()}</b> <span class="text-slate-400 text-[11px]">/ ${o.p} plt</span>` : `<b style="color:${COL[k]}">${o.q[k].toLocaleString()}</b>`;
+            return `${val}<div class="text-[10px] font-bold ${c.total >= thr ? 'text-emerald-600' : 'text-rose-600'}">${o.dd[k]} hr &middot; ${c.total.toFixed(0)}%</div>`;
+        };
+        const tgtTxt = o => o.prim === 'RECEIVER' ? MINIMAL.RECEIVER.item + ' <span class="text-[10px]">+ ' + MINIMAL.RECEIVER.pallet + ' plt</span>' : (MINIMAL[o.prim] ? MINIMAL[o.prim].item : '-');
+        let html = rekap.map(o => `<tr>
+            <td class="kp-td font-semibold"><a href="javascript:void(0)" onclick="aktPick('${o.kode}')" class="text-blue-700 border-b border-dotted border-blue-400">${esc2(nameOf(o.kode))}</a></td>
+            <td class="kp-td"><span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full" style="${BADGE[o.roster] || BADGE['-']}">${DL[o.roster] || '-'}</span></td>
+            <td class="kp-td text-center">${divCell(o, 'PICKER')}</td><td class="kp-td text-center">${divCell(o, 'PACKER')}</td><td class="kp-td text-center">${divCell(o, 'RECEIVER')}</td>
+            <td class="kp-td text-center font-extrabold">${o.total.toLocaleString()}</td><td class="kp-td text-center">${o.days}</td>
+            <td class="kp-td text-center">${Math.round(o.avg).toLocaleString()}</td><td class="kp-td text-center text-slate-500">${tgtTxt(o)}</td>
+            <td class="kp-td text-center font-extrabold ${o.ok ? 'text-emerald-600' : 'text-rose-600'}">${o.pct.toFixed(0)}%</td>
+            <td class="kp-td text-center">${o.hit} / ${o.days}</td>
+            <td class="kp-td font-bold ${o.ok ? 'text-emerald-600' : 'text-rose-600'}">${o.ok ? '✔ Capai' : '✖ Belum'}</td></tr>`).join('');
+        if (rekap.length) {
+            const T = { q: { PICKER: 0, PACKER: 0, RECEIVER: 0 }, p: 0, days: 0, hit: 0 };
+            rekap.forEach(o => { Object.keys(T.q).forEach(k => T.q[k] += o.q[k]); T.p += o.p; T.days += o.days; T.hit += o.hit; });
+            const tot = T.q.PICKER + T.q.PACKER + T.q.RECEIVER;
+            html += `<tr class="bg-slate-50 font-extrabold"><td class="kp-td" colspan="2">TOTAL (${rekap.length} orang)</td>
+                <td class="kp-td text-center" style="color:${COL.PICKER}">${T.q.PICKER.toLocaleString()}</td><td class="kp-td text-center" style="color:${COL.PACKER}">${T.q.PACKER.toLocaleString()}</td>
+                <td class="kp-td text-center" style="color:${COL.RECEIVER}">${T.q.RECEIVER.toLocaleString()} <span class="text-[11px] text-slate-400">/ ${T.p} plt</span></td>
+                <td class="kp-td text-center">${tot.toLocaleString()}</td><td class="kp-td text-center">${T.days}</td><td class="kp-td text-center">${T.days ? Math.round(tot / T.days).toLocaleString() : 0}</td>
+                <td class="kp-td"></td><td class="kp-td"></td><td class="kp-td text-center">${T.hit} / ${T.days}</td><td class="kp-td"></td></tr>`;
+        }
+        g('aktRekapBody').innerHTML = html || '<tr><td colspan="12" class="p-6 text-center text-slate-400 text-sm">Belum ada aktivitas pada periode ini.</td></tr>';
+    }
+    window.aktPick = function (kode) { const sel = g('aktNama'); if ([...sel.options].some(o => o.value === kode)) { sel.value = kode; aktRender(); g('aktBody').scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
     window.aktOpen = function () {
         const sel = g('aktNama'), crewOnly = !!(window.APP_USER && window.APP_USER.role !== 'ADMIN');
         if (!sel.dataset.ready || sel.dataset.crew !== String(crewOnly)) {
@@ -5117,7 +5189,8 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         aktRender();
     };
     window.aktRender = function () {
-        const rows = _last = filtered();
+        const rows = _last = filtered(true);
+        _rekap = buildRekap(filtered(false)); renderRekap(_rekap);
         const orang = new Set(rows.map(r => r.kode)).size, multi = rows.filter(r => r.multi).length;
         const tot = rows.reduce((a, r) => a + r.total, 0), plt = rows.reduce((a, r) => a + r.p, 0);
         const card = (l, v, c) => `<div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">${l}</div><div class="text-3xl font-black ${c || 'text-slate-800'}">${v}</div></div>`;
@@ -5130,14 +5203,16 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             return `<tr><td class="kp-td whitespace-nowrap font-semibold">${dmy(r.tgl)}</td><td class="kp-td font-semibold">${esc2(nameOf(r.kode))}</td><td class="kp-td text-slate-500">${r.roster}</td>
                 <td class="kp-td text-center">${cell('PICKER', r.q.PICKER)}</td><td class="kp-td text-center">${cell('PACKER', r.q.PACKER)}</td>
                 <td class="kp-td text-center">${r.q.RECEIVER > 0 || r.p > 0 ? `<b style="color:${COL.RECEIVER}">${r.q.RECEIVER}</b> <span class="text-slate-400">/ ${r.p} plt</span>` : '<span class="text-slate-300">-</span>'}</td>
-                <td class="kp-td text-center font-extrabold">${r.total.toLocaleString()}</td><td class="kp-td">${lintas}${chips}${ket}</td></tr>`;
-        }).join('') || '<tr><td colspan="8" class="p-6 text-center text-slate-400 text-sm">Belum ada aktivitas pada periode ini.</td></tr>';
+                <td class="kp-td text-center font-extrabold">${r.total.toLocaleString()}</td><td class="kp-td text-center font-bold ${r.pct >= r.thr ? 'text-emerald-600' : 'text-rose-600'}">${r.pct.toFixed(0)}%</td><td class="kp-td">${lintas}${chips}${ket}</td></tr>`;
+        }).join('') || '<tr><td colspan="9" class="p-6 text-center text-slate-400 text-sm">Belum ada aktivitas pada periode ini.</td></tr>';
     };
     const esc2 = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     window.aktExport = function () {
-        if (!_last.length) return alert('Tidak ada data untuk diexport.');
+        if (!_last.length && !_rekap.length) return alert('Tidak ada data untuk diexport.');
         const data = _last.map(r => ({ Tanggal: r.tgl, Nama: nameOf(r.kode), 'Bagian Roster': r.roster, Picker: r.q.PICKER, Packer: r.q.PACKER, 'Receiver Item': r.q.RECEIVER, 'Receiver Pallet': r.p, 'Total Item': r.total, 'Aktivitas': r.divs.map(d => DL[d]).join(' + '), 'Lintas Bagian': r.multi ? 'YA' : '', Keterangan: [...r.ket].join('; ') }));
-        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Report Aktivitas');
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(_rekap.map(o => ({ Nama: nameOf(o.kode), Divisi: DL[o.roster] || '-', 'Picker Item': o.q.PICKER, 'Picker Hari': o.dd.PICKER, 'Packer Item': o.q.PACKER, 'Packer Hari': o.dd.PACKER, 'Receiver Item': o.q.RECEIVER, 'Receiver Pallet': o.p, 'Receiver Hari': o.dd.RECEIVER, 'Total Item': o.total, 'Hari Kerja': o.days, 'Rata-rata/Hari': Math.round(o.avg), 'Target': o.prim === 'RECEIVER' ? MINIMAL.RECEIVER.item + ' + ' + MINIMAL.RECEIVER.pallet + ' plt' : (MINIMAL[o.prim] ? MINIMAL[o.prim].item : ''), '% Capaian': Math.round(o.pct), 'Hari Capai': o.hit + ' / ' + o.days, Status: o.ok ? 'Capai' : 'Belum' }))), 'Rekap Periode');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Rincian Harian');
         XLSX.writeFile(wb, 'Report-Aktivitas-' + (g('aktFrom').value || 'awal') + '_' + (g('aktTo').value || 'akhir') + '.xlsx');
     };
 })();
