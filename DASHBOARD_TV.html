@@ -167,6 +167,8 @@ function zona(d){                         // bagian tanggal/jam menurut CFG.ZONA
 }
 const todayStr = () => { const z=zona(); return z.year+'-'+z.month+'-'+z.day; };
 const tgl = () => q.get('tgl') || todayStr();
+const NAMA_LAMA = {"HASANU013827":"ADIT","PKSSYAHR0199":"ALUL"};   // nama sebelum 2026-12-12
+const nmAt = k => (tgl() < '2026-12-12' && NAMA_LAMA[k]) || NAMA[k] || k;
 const nextDay = t => { const d=new Date(t+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+1); return d.toISOString().slice(0,10); };
 const hmsZona = d => { const z=zona(d); return z.hour+':'+z.minute+':'+z.second; };
 function nowMin(){
@@ -400,7 +402,7 @@ function panel(c, now, maxRows){
   const rows = codes.map(k=>{
     const v=c.by[k]||0, st = !started ? '' : (v >= tgt*frac-1e-9 ? 'up':'down');
     let pal=''; if (isR){ const pv=PALLET.by[k]||0, ps = pv>=ptgt?'up':(dayEnd?'down':''); pal=`<span class="pp ${PALLET.done==null?'':ps}">${PALLET.done==null?'–':pv}<small>/${ptgt} plt</small></span>`; }
-    return `<div class="pr ${st} ${isR?'rc':''}"><span class="pn">${NAMA[k]||k}</span><span class="pb"><i style="width:${Math.min(100,v/tgt*100)}%"></i><u style="left:${Math.min(100,frac*100)}%"></u></span><span class="pv">${nf(v)}<small>/${nf(tgt)}</small></span>${pal}</div>`;
+    return `<div class="pr ${st} ${isR?'rc':''}"><span class="pn">${nmAt(k)}</span><span class="pb"><i style="width:${Math.min(100,v/tgt*100)}%"></i><u style="left:${Math.min(100,frac*100)}%"></u></span><span class="pv">${nf(v)}<small>/${nf(tgt)}</small></span>${pal}</div>`;
   }).join('');
   let head;
   if (isR){
