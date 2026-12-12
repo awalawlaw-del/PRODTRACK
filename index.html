@@ -2005,7 +2005,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
                 if (!by || !at) return;
                 const nama = String(by).trim().toUpperCase();
                 if (!nama || nama === '-' || nama === 'ADMIN') return;
-                const key = rev[nama] || nama;
+                const key = codeByName(nama, witaYmd(new Date(at))) || nama;
                 if (!USER_NAME_MAP[key]) USER_NAME_MAP[key] = nama;
                 const tgl = witaYmd(new Date(at));
                 const div = bagian;   // divisi mengikuti AKTIVITAS (Penyiapan=PACKER, Pengecekan=PICKER); beda dari divisi roster -> tampil di kolom aktivitas lain
@@ -2024,13 +2024,13 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         function noteRows() {
             const n = (window.ketGetNotes && window.ketGetNotes()) || [];
             const rev = {}; Object.keys(USER_NAME_MAP).forEach(k => { rev[String(USER_NAME_MAP[k]).toUpperCase()] = k; });
-            return n.map(r => { const nm = String(r.nama || '').trim().toUpperCase(); return { tgl: String(r.tgl).slice(0, 10), nama: rev[nm] || nm, text: r.keterangan }; });
+            return n.map(r => { const nm = String(r.nama || '').trim().toUpperCase(); return { tgl: String(r.tgl).slice(0, 10), nama: codeByName(nm, String(r.tgl).slice(0, 10)) || nm, text: r.keterangan }; });
         }
         // Input pallet Receiver (menu Input Receiver) -> baris divisi RECEIVER dengan kolom pallet
         function receiverProdRows() {
             const n = (window.rcvGetRows && window.rcvGetRows()) || [];
             const rev = {}; Object.keys(USER_NAME_MAP).forEach(k => { rev[String(USER_NAME_MAP[k]).toUpperCase()] = k; });
-            return n.map(r => { const nm = String(r.nama || '').trim().toUpperCase(); return { tanggal: String(r.tgl).slice(0, 10), nama: rev[nm] || nm, bagian: 'RECEIVER', jumlah: 0, pallet: parseInt(r.pallet, 10) || 0 }; });
+            return n.map(r => { const nm = String(r.nama || '').trim().toUpperCase(); return { tanggal: String(r.tgl).slice(0, 10), nama: codeByName(nm, String(r.tgl).slice(0, 10)) || nm, bagian: 'RECEIVER', jumlah: 0, pallet: parseInt(r.pallet, 10) || 0 }; });
         }
         function allRows() { return (includeKartu() ? excelData.concat(kartuProdRows()) : excelData).concat(receiverProdRows()); }
         // --- PERFORMA PER ORANG: grafik pencapaian harian vs target ---
@@ -2052,7 +2052,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         function renderPerf() {
             const g = id => document.getElementById(id);
             const sel = g('perfNama'); if (!sel) return;
-            const nameOf = c => String(USER_NAME_MAP[c] || c).toUpperCase();
+            const nameOf = (c, t) => String(nameAt(c, t || periodEndYmd()) || c).toUpperCase();
             const DL = { PICKER: 'Picker', PACKER: 'Packer', RECEIVER: 'Receiver' };
             const COL = { PICKER: '#2563eb', PACKER: '#7c3aed', RECEIVER: '#f59e0b' };
             const FILL = { PICKER: 'rgba(37,99,235,0.12)', PACKER: 'rgba(124,58,237,0.12)', RECEIVER: 'rgba(245,158,11,0.14)' };
@@ -2062,7 +2062,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
                 sel.dataset.crew = String(crewOnly); sel.dataset.mode = mode;
                 ['nama', 'bagian'].forEach(k => { const b = g('perfMode_' + k); if (b) b.className = 'px-3 py-1.5 text-xs font-bold rounded-lg ' + (k === mode ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'); });
                 g('perfNamaLbl').textContent = mode === 'bagian' ? 'Pilih Bagian' : 'Pilih Nama'; g('perfModeBtns').classList.toggle('hidden', crewOnly);
-                sel.innerHTML = (mode === 'bagian' ? '<option value="__PICKER__">🔵 SEMUA PICKER</option><option value="__PACKER__">🟣 SEMUA PACKER</option><option value="__RECEIVER__">🟠 SEMUA RECEIVER</option>' : (crewOnly ? '' : '<option value="__ALL__">👥 SEMUA CREW</option>')) + MASTER_USERS.filter(m => mode !== 'bagian' && (!crewOnly || nameOf(m.nama) === String(window.APP_USER.nama).toUpperCase())).slice().sort((a, b) => (SORT_ORDER[a.bagian] - SORT_ORDER[b.bagian]) || nameOf(a.nama).localeCompare(nameOf(b.nama)))
+                sel.innerHTML = (mode === 'bagian' ? '<option value="__PICKER__">🔵 SEMUA PICKER</option><option value="__PACKER__">🟣 SEMUA PACKER</option><option value="__RECEIVER__">🟠 SEMUA RECEIVER</option>' : (crewOnly ? '' : '<option value="__ALL__">👥 SEMUA CREW</option>')) + MASTER_USERS.filter(m => mode !== 'bagian' && (!crewOnly || nameOf(m.nama, witaYmd(new Date())) === String(window.APP_USER.nama).toUpperCase())).slice().sort((a, b) => (SORT_ORDER[a.bagian] - SORT_ORDER[b.bagian]) || nameOf(a.nama).localeCompare(nameOf(b.nama)))
                     .map(m => `<option value="${m.nama}">${nameOf(m.nama)} (${DL[m.bagian]})</option>`).join('');
             }
             const uid = window.APP_USER ? String(window.APP_USER.id) : '';
@@ -2199,7 +2199,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         // --- PERFORMA: SEMUA CREW + TIME ANALYTIC ---
         let perfTimeChartInstance = null;
         function renderPerfAll() {
-            const g = id => document.getElementById(id), nameOf = c => String(USER_NAME_MAP[c] || c).toUpperCase();
+            const g = id => document.getElementById(id), nameOf = (c, t) => String(nameAt(c, t || periodEndYmd()) || c).toUpperCase();
             const DL = { PICKER: 'Picker', PACKER: 'Packer', RECEIVER: 'Receiver' }, COL = { PICKER: '#2563eb', PACKER: '#7c3aed', RECEIVER: '#f59e0b' };
             const sDate = g('startDate').value, eDate = g('endDate').value, agg = {}, sv = g('perfNama').value, grp = sv === '__ALL__' ? '' : sv.slice(2, -2);
             MASTER_USERS.forEach(m => { if (!grp || m.bagian === grp) agg[m.nama] = { div: m.bagian, day: {} }; });
@@ -2261,7 +2261,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         }
         function renderPerfTime() {
             const g = id => document.getElementById(id), sel = g('perfNama'), all = sel.value.startsWith('__'), grp = (all && sel.value !== '__ALL__') ? sel.value.slice(2, -2) : '', code = sel.value;
-            const nameOf = c => String(USER_NAME_MAP[c] || c).toUpperCase(), COL = { PICKER: '#2563eb', PACKER: '#7c3aed', RECEIVER: '#f59e0b' };
+            const nameOf = (c, t) => String(nameAt(c, t || periodEndYmd()) || c).toUpperCase(), COL = { PICKER: '#2563eb', PACKER: '#7c3aed', RECEIVER: '#f59e0b' };
             const sDate = g('startDate').value, eDate = g('endDate').value, src = g('perfTSrc').value, f = +g('perfTFrom').value, t2 = +g('perfTTo').value, off = +g('perfTZ').value, P = {};
             const H = Array.from({ length: 24 }, () => ({ PICKER: 0, PACKER: 0, RECEIVER: 0 })); let n = 0;
             if (f >= t2) { if (perfTimeChartInstance) perfTimeChartInstance.destroy(); g('perfTimeTable').innerHTML = ''; g('perfTimeInfo').innerHTML = '<div class="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-4">Rentang jam tidak valid: "Dari jam" harus lebih kecil dari "Sampai jam".</div>'; return; }
@@ -2281,7 +2281,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
                     [['disiapkan_by', 'disiapkan_at', 'PICKER'], ['dicek_by', 'dicek_at', 'PACKER']].forEach(([by, at, div]) => {
                         if (!r[by] || !r[at]) return;
                         const nm = String(r[by]).trim().toUpperCase(), d = new Date(r[at]);
-                        add(witaYmd(d), rev[nm] || nm, div, witaHour(d), parseInt(r.total_item, 10) || 0);
+                        add(witaYmd(d), codeByName(nm, witaYmd(d)) || nm, div, witaHour(d), parseInt(r.total_item, 10) || 0);
                     });
                 });
             }
@@ -2351,6 +2351,23 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             "ABDURR076790": "SATYA", "ASTNURSA0208": "SALAM", "ASTTAKDI0771": "TAKDIR",
             "PKSALIP66374": "ALIP 1", "ABDHAR034256": "DANDI" 
         };
+
+        // ===== RIWAYAT PERUBAHAN NAMA =====
+        // Mulai NAME_CHANGE_FROM: HASANU013827 = ALUL, PKSSYAHR0199 = ADIT (lihat USER_NAME_MAP di atas).
+        // Data SEBELUM tanggal itu tetap memakai nama lama di bawah ini.
+        const NAME_CHANGE_FROM = '2026-12-12';
+        const NAME_BEFORE = { "HASANU013827": "ADIT", "PKSSYAHR0199": "ALUL" };
+        function nameAt(code, tgl) {
+            if (tgl && String(tgl) < NAME_CHANGE_FROM && NAME_BEFORE[code]) return NAME_BEFORE[code];
+            return USER_NAME_MAP[code];
+        }
+        function codeByName(nm, tgl) {
+            const n = String(nm || '').trim().toUpperCase();
+            if (tgl && String(tgl) < NAME_CHANGE_FROM) { for (const c in NAME_BEFORE) if (NAME_BEFORE[c] === n) return c; }
+            for (const c in USER_NAME_MAP) if (String(USER_NAME_MAP[c]).toUpperCase() === n) return c;
+            return null;
+        }
+        function periodEndYmd() { const e = document.getElementById('endDate'); return (e && e.value) || witaYmd(new Date()); }
 
         function getBagianExcel(rawBagian) {
             let b = String(rawBagian || '').toUpperCase().trim();
@@ -2824,7 +2841,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
                     if (acts.length > 0) otherActs.push(`<b>${d}:</b> ${acts.join(' & ')}`);
                 });
                 let extraColText = otherActs.length > 0 ? otherActs.join('<br>') : '-';
-                let namaPengguna = USER_NAME_MAP[user.nama] || "-";
+                let namaPengguna = nameAt(user.nama, periodEndYmd()) || "-";
                 let tdPalletHTML = showPallet ? `<td class="px-5 py-4 text-center font-black text-emerald-600 text-xl">${myPallet > 0 ? myPallet : '-'}</td>` : '';
 
                 let isBest = bestEmployee && bestEmployee.nama === user.nama;
@@ -2849,7 +2866,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
 
             let aiAnalysisHTML = '';
             if (bestEmployee) {
-                let bestNamaLengkap = USER_NAME_MAP[bestEmployee.nama] || bestEmployee.nama;
+                let bestNamaLengkap = nameAt(bestEmployee.nama, periodEndYmd()) || bestEmployee.nama;
                 aiAnalysisHTML = `
                     <div id="aiBannerContainer" class="bg-gradient-to-r from-blue-900 to-indigo-900 text-white p-5 rounded-2xl shadow-md border border-blue-700 flex flex-col md:flex-row items-center justify-between gap-4">
                         <div class="flex items-center gap-4">
@@ -2905,7 +2922,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
                 let filteredUsers = currentFilteredData.filter(i => i.bagian === dep);
                 let best = calculateBestEmployeeAI(dep, filteredUsers);
                 if (best) {
-                    let fullName = USER_NAME_MAP[best.nama] || best.nama;
+                    let fullName = nameAt(best.nama, periodEndYmd()) || best.nama;
                     contentHTML += `
                         <div class="bg-amber-50/70 border border-amber-200 p-4 rounded-xl flex flex-col gap-2">
                             <div class="flex items-center justify-between">
@@ -5080,7 +5097,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
     const DL = { PICKER: 'Picker', PACKER: 'Packer', RECEIVER: 'Receiver' };
     const COL = { PICKER: '#2563eb', PACKER: '#7c3aed', RECEIVER: '#d97706' };
     let _last = [], _rekap = [];
-    const nameOf = c => String((typeof USER_NAME_MAP !== 'undefined' && USER_NAME_MAP[c]) || c).toUpperCase();
+    const nameOf = (c, t) => String(nameAt(c, t || ((g('aktTo') && g('aktTo').value) || witaYmd(new Date()))) || c).toUpperCase();
     const rosterOf = c => { const m = (typeof MASTER_USERS !== 'undefined' ? MASTER_USERS : []).find(x => x.nama === c); return m ? m.bagian : '-'; };
     const dmy = t => t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4);
 
@@ -5108,7 +5125,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         const me = crewOnly ? String(window.APP_USER.nama || '').toUpperCase() : '';
         return buildDays().filter(d => (!f || d.tgl >= f) && (!t || d.tgl <= t)
             && (!who || who === '__ALL__' || d.kode === who)
-            && (!crewOnly || nameOf(d.kode) === me || d.kode === me))
+            && (!crewOnly || nameOf(d.kode, d.tgl) === me || d.kode === me))
             .map(d => {
                 const divs = Object.keys(d.q).filter(k => d.q[k] > 0 || (k === 'RECEIVER' && d.p > 0));
                 const ro = rosterOf(d.kode);
@@ -5228,7 +5245,7 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             const chips = r.divs.map(d => `<span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full mr-1" style="background:${COL[d]}1a;color:${COL[d]}">${DL[d]}</span>`).join('');
             const lintas = r.multi ? '<span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 mr-1">Lintas bagian</span>' : '';
             const ket = (r.notes.length || r.ket.size) ? `<div class="text-[11px] text-slate-500 mt-1">${r.notes.map(n => '📝 ' + esc2(n)).join('; ')}${r.notes.length && r.ket.size ? '; ' : ''}${escNote([...r.ket].join('; '))}</div>` : '';
-            return `<tr><td class="kp-td whitespace-nowrap font-semibold">${dmy(r.tgl)}</td><td class="kp-td font-semibold">${esc2(nameOf(r.kode))}</td><td class="kp-td text-slate-500">${r.roster}</td>
+            return `<tr><td class="kp-td whitespace-nowrap font-semibold">${dmy(r.tgl)}</td><td class="kp-td font-semibold">${esc2(nameOf(r.kode, r.tgl))}</td><td class="kp-td text-slate-500">${r.roster}</td>
                 <td class="kp-td text-center">${cell('PICKER', r.q.PICKER)}</td><td class="kp-td text-center">${cell('PACKER', r.q.PACKER)}</td>
                 <td class="kp-td text-center">${r.q.RECEIVER > 0 || r.p > 0 ? `<b style="color:${COL.RECEIVER}">${r.q.RECEIVER}</b> <span class="text-slate-400">/ ${r.p} plt</span>` : '<span class="text-slate-300">-</span>'}</td>
                 <td class="kp-td text-center font-extrabold">${r.total.toLocaleString()}</td><td class="kp-td text-center font-bold ${r.pct >= r.thr ? 'text-emerald-600' : 'text-rose-600'}">${r.pct.toFixed(0)}%</td><td class="kp-td">${lintas}${chips}${ket}</td></tr>`;
