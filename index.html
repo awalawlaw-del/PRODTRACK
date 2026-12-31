@@ -2139,7 +2139,8 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
                     <div class="text-xl font-black text-slate-800">${nameOf(code)}</div>
                     <span class="px-3 py-1 rounded-full text-[10px] font-bold border ${badge}">${div}</span>
                     <span class="text-xs font-mono text-slate-400">${code}</span>
-                    ${workDays && per.failed ? '<span class="px-4 py-1 rounded-lg text-lg font-black bg-rose-600 text-white">TIDAK PERFORM</span>' : ''}
+                    ${workDays ? `<span class="px-4 py-1 rounded-lg text-lg font-black text-white ${per.failed ? 'bg-rose-600' : 'bg-emerald-600'}">${per.failed ? 'TIDAK PERFORM' : 'PERFORM'}</span>` : ''}
+                    <div class="w-full text-base font-bold text-slate-700">${(() => { const t = x => x ? x.split('-').reverse().join('/') : '-', a = sDate || dates[0], z = eDate || dates[dates.length - 1]; return a || z ? 'Capaian dari tanggal ' + t(a) + ' s/d ' + t(z) : 'Capaian: belum ada data'; })()}</div>
                 </div>
                 <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
                     ${chip('Total Item ' + DL[div], total.toLocaleString())}
