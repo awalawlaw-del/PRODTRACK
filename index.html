@@ -4692,11 +4692,17 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
         // ---------- roster Picker/Packer (dari MASTER_USERS di Monitoring Produktivitas) ----------
         const DIV_LABEL = { PICKER: 'Picker', PACKER: 'Packer', RECEIVER: 'Receiver' };
         const DIV_HOME = { PICKER: 'siap', PACKER: 'cek', RECEIVER: 'siap' };   // menu awal saja, tetap bebas pindah menu
-        function rosterList() {
+        function rosterAsli() {
             if (typeof MASTER_USERS === 'undefined') return [];
             return MASTER_USERS.filter(m => m.bagian === 'PICKER' || m.bagian === 'PACKER' || m.bagian === 'RECEIVER')
                 .map(m => ({ code: m.nama, nama: String((typeof USER_NAME_MAP !== 'undefined' && USER_NAME_MAP[m.nama]) || m.nama).toUpperCase().trim(), div: m.bagian }))
                 .sort((a, b) => a.nama.localeCompare(b.nama));
+        }
+        function rosterList() {
+            const asli = rosterAsli(), ada = new Set(asli.map(r => r.nama));
+            const luar = users.filter(u => u.role === 'CREW' && String(u.username).startsWith('crew.') && !ada.has(String(u.nama).toUpperCase().trim()))
+                .map(u => ({ code: u.username.slice(5).toUpperCase(), nama: String(u.nama).toUpperCase().trim(), div: u.bagian }));
+            return asli.concat(luar).sort((a, b) => a.nama.localeCompare(b.nama));
         }
         function divOf(u) {
             const n = String(u.nama || '').toUpperCase().trim();
@@ -4923,7 +4929,14 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
                     </td></tr>`;
             }).join('');
         }
-        window.authNuToggle = function () { const crew = $('nuRole').value === 'CREW'; $('nuPass').disabled = false;
+        window.authNuToggle = function () {
+            const pilih = $('nuRoster').value; nuToggleDasar();
+            if ($('nuRole').value !== 'CREW') return;
+            $('nuRoster').add(new Option('➕ Di luar roster (ketik nama)', '__luar'));
+            if (pilih === '__luar') $('nuRoster').value = pilih;
+            authNuLuar();
+        };
+        const nuToggleDasar = function () { const crew = $('nuRole').value === 'CREW'; $('nuPass').disabled = false;
             $('nuNama').classList.toggle('hidden', crew); $('nuRoster').classList.toggle('hidden', !crew);
             $('nuBagian').classList.toggle('hidden', crew); $('nuBagianInfo').classList.toggle('hidden', !crew);
             if (crew) {   // nama crew WAJIB dari roster (sama dengan dropdown login lama) supaya data kartu nyambung
@@ -4950,9 +4963,17 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             if (!$('usrActDate').value) $('usrActDate').value = witaYmd(new Date());
             authNuToggle(); renderUsers(); authRenderActivity();
         };
+        window.authNuLuar = function () {
+            const luar = $('nuRole').value === 'CREW' && $('nuRoster').value === '__luar';
+            if (!luar) return;
+            $('nuNama').classList.remove('hidden'); $('nuBagian').classList.remove('hidden'); $('nuBagianInfo').classList.add('hidden');
+            const cur = $('nuBagian').value;
+            $('nuBagian').innerHTML = ['PICKER', 'PACKER', 'RECEIVER'].map(d => `<option value="${d}">${DIV_LABEL[d] || d}</option>`).join('');
+            if (['PICKER', 'PACKER', 'RECEIVER'].includes(cur)) $('nuBagian').value = cur;
+        };
         window.authAddUser = async function () {
             const role = $('nuRole').value, pw = $('nuPass').value; let nama = $('nuNama').value.trim().toUpperCase().replace(/\s+/g, ' '), rr = null;
-            if (role === 'CREW') { rr = rosterList().find(x => x.code === $('nuRoster').value); if (!rr) { alert('Pilih nama crew dari daftar roster.'); return; } nama = rr.nama; }
+            if (role === 'CREW') { rr = $('nuRoster').value === '__luar' ? { code: nama.toLowerCase().replace(/[^a-z0-9]/g, ''), nama, div: $('nuBagian').value } : rosterList().find(x => x.code === $('nuRoster').value); if (!rr || !rr.code) { alert('Pilih nama crew dari daftar roster.'); return; } nama = rr.nama; }
             if (nama.length < 2) { alert('Nama wajib diisi.'); return; }
             if (users.some(x => String(x.nama).toUpperCase() === nama)) { alert('Nama sudah terdaftar.'); return; }
             try {
