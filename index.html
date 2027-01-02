@@ -1181,7 +1181,7 @@ create policy "mc_all" on master_cardx for all using (true) with check (true);</
         </div>
     </div>
 
-    <div id="section-today" class="app-section p-4 md:p-8"><div id="todayBody" class="max-w-3xl mx-auto space-y-8"></div></div>
+    <div id="section-today" class="app-section p-4 md:p-8"><div class="max-w-3xl mx-auto"><div class="sticky top-0 z-10 bg-slate-50 py-2 flex gap-2 mb-2"><button type="button" id="todayTab_ket" onclick="todayTab('ket')" class="flex-1 py-3 rounded-xl border font-bold text-sm">📝 Catatan Harian</button><button type="button" id="todayTab_rcv" onclick="todayTab('rcv')" class="flex-1 py-3 rounded-xl border font-bold text-sm">🧤 Pallet</button></div><div id="todayBody"></div></div></div>
 
     <div id="section-ket" class="app-section p-4 md:p-8">
         <div class="max-w-3xl mx-auto">
@@ -1459,6 +1459,7 @@ create policy "pipeline_all" on pipeline_data for all using (true) with check (t
     </div>
 
     <div id="section-users" class="app-section p-4 md:p-8">
+        <div class="max-w-6xl mx-auto mb-4"><button type="button" onclick="authResetSemuaCrew()" class="bg-red-600 text-white font-bold text-sm px-4 py-2.5 rounded-lg">🔑 Ganti password semua crew jadi 123456</button></div>
         <div class="max-w-6xl mx-auto">
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-5">
                 <h1 class="text-2xl font-extrabold text-slate-800">Kelola User</h1>
@@ -4974,6 +4975,18 @@ create policy "au_all" on app_users for all using (true) with check (true);</pre
             } catch (e) { alert('Gagal menyimpan: ' + (e.message || e)); }
         };
         window.authSetBagian = async function (id, b) { try { await patchUser(id, { bagian: b }); authRenderActivity(); fillLoginLists(); } catch (e) { alert('Gagal: ' + (e.message || e)); } };
+        window.authResetSemuaCrew = async function () {
+            if (!me || !isAdmin(me)) return;
+            const list = users.filter(u => u.role === 'CREW');
+            if (!list.length) { alert('Belum ada akun crew.'); return; }
+            if (!confirm(`Ganti password ${list.length} akun crew menjadi 123456?`)) return;
+            let ok = 0; const gagal = [];
+            for (const u of list) {
+                try { await patchUser(u.id, { pass_hash: await hashPw(u.username, '123456') }); ok++; }
+                catch (e) { gagal.push(u.username); }
+            }
+            alert(`${ok} akun berhasil diganti.` + (gagal.length ? ` Gagal: ${gagal.join(', ')}` : ''));
+        };
         window.authReset = async function (id) {
             const u = users.find(x => x.id === id); const pw = prompt(`Password baru untuk ${u.username}:`);
             if (pw === null) return; if (pw.length < 4) { alert('Minimal 4 karakter.'); return; }
@@ -5336,10 +5349,21 @@ body.tvm-pl #plCards>:nth-child(1),body.tvm-pl #plCards>:nth-child(5),body.tvm-p
         const today = target === 'today';
         ['rcv', 'ket'].forEach(k => $(today ? 'todayBody' : 'section-' + k).appendChild(parts[k]));
         $('rcvMasuk').closest('.border-t-sky-400').classList.toggle('hidden', !bolehMasuk());
-        if (!today) return;
+        if (!today) { ['rcv', 'ket'].forEach(k => parts[k].classList.remove('hidden')); return; }
+        todayTab(tab);
         $('rcvTgl').value = $('ketTgl').value = witaYmd(new Date());
         await rcvOnOpen();
         await ketOnOpen();
+    };
+    let tab = 'ket';
+    window.todayTab = function (k) {
+        tab = k;
+        ['ket', 'rcv'].forEach(x => {
+            const on = x === k;
+            $('todayTab_' + x).className = 'flex-1 py-3 rounded-xl border font-bold text-sm ' + (on ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200');
+            if (parts[x]) parts[x].classList.toggle('hidden', !on);
+        });
+        window.scrollTo(0, 0);
     };
     ['rcvMasukSave', 'rcvMasukDelete'].forEach(n => {
         const asli = window[n];
